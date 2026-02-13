@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Glide - Cyberpunk Edition</title>
+    <style>
+        body { margin: 0; background: #050505; overflow: hidden; font-family: 'Courier New', Courier, monospace; }
+        canvas { display: block; margin: 0 auto; background: #0a0a0a; }
+        #ui {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            color: #00f2ff; font-size: 32px; font-weight: bold;
+            text-shadow: 0 0 10px #00f2ff, 0 0 20px #00f2ff;
+            pointer-events: none; user-select: none;
+        }
+        #instructions {
+            position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
+            color: #f20df2; font-size: 18px; text-transform: uppercase;
+            letter-spacing: 2px; animation: blink 1s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    </style>
+</head>
+<body>
+    <div id="ui">SCORE: <span id="score">0</span></div>
+    <div id="instructions">Haz clic o presiona Espacio para Volar</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+
+        // Ajuste de pantalla
+        canvas.width = window.innerWidth > 500 ? 500 : window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Variables de juego
+        let score = 0;
+        let gameOver = false;
+        let frame = 0;
+
+        // Jugador (Dron de Neón)
+        const player = {
+            x: 50,
+            y: canvas.height / 2,
+            w: 35,
+            h: 25,
+            gravity: 0.5,
+            lift: -8,
+            velocity: 0,
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.w / 2, this.y + this.h / 2);
+                ctx.rotate(this.velocity * 0.05); // Rotación según caída
+                
+                // Cuerpo del dron
+                ctx.fillStyle = '#f20df2';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#f20df2';
+                ctx.fillRect(-this.w / 2, -this.h / 2, this.w, this.h);
+                
+                // Luces del dron
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(this.w / 4, -this.h / 4, 5, 5);
+                ctx.restore();
+            },
+            update() {
+                this.velocity += this.gravity;
+                this.y += this.velocity;
+                if (this.y + this.h > canvas.height) this.y = canvas.height - this.h;
+                if (this.y < 0) this.y = 0;
+            },
+            jump() {
+                this.velocity = this.lift;
+            }
+        };
+
+        // Obstáculos (Rayos Láser)
+        const obstacles = [];
+        function spawnObstacle() {
+            const gap = 180;
+            const minH = 100;
+            const topH = Math.random() * (canvas.height - gap - minH * 2) + minH;
+            obstacles.push({
+                x: canvas.width,
+                top: topH,
+                bottom: canvas.height - topH - gap,
+                w: 60,
+                passed: false
+            });
+        }
+
+        function drawObstacles() {
+            obstacles.forEach(obs => {
+                obs.x -= 3.5; // Velocidad de avance
+
+                // Gradiente para los láseres
+                let grad = ctx.createLinearGradient(obs.x, 0, obs.x + obs.w, 0);
+                grad.addColorStop(0, '#00f2ff');
+                grad.addColorStop(0.5, '#fff');
+                grad.addColorStop(1, '#00f2ff');
+
+                ctx.fillStyle = grad;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#00f2ff';
+
+                // Láser superior
+                ctx.fillRect(obs.x, 0, obs.w, obs.top);
+                // Láser inferior
+                ctx.fillRect(obs.x, canvas.height - obs.bottom, obs.w, obs.bottom);
+                
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        function checkCollisions() {
+            obstacles.forEach(obs => {
+                if (player.x + player.w > obs.x && player.x < obs.x + obs.w) {
+                    if (player.y < obs.top || player.y + player.h > canvas.height - obs.bottom) {
+                        gameOver = true;
+                    }
+                }
+                if (!obs.passed && obs.x < player.x) {
+                    obs.passed = true;
+                    score++;
+                    scoreEl.innerText = score;
+                }
+            });
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Fondo de rejilla simple para profundidad
+            ctx.strokeStyle = '#111';
+            for(let i=0; i<canvas.width; i+=40) {
+                ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+
+            player.update();
+            player.draw();
+            drawObstacles();
+            checkCollisions();
+
+            if (frame % 90 === 0) spawnObstacle();
+            if (obstacles[0] && obstacles[0].x < -60) obstacles.shift();
+
+            frame++;
+
+            if (!gameOver) {
+                requestAnimationFrame(gameLoop);
+            } else {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(0,0, canvas.width, canvas.height);
+                ctx.fillStyle = '#f20df2';
+                ctx.font = '40px Courier New';
+                ctx.textAlign = 'center';
+                ctx.fillText('SISTEMA CAÍDO', canvas.width/2, canvas.height/2);
+                ctx.font = '20px Courier New';
+                ctx.fillText('Haz clic para reiniciar', canvas.width/2, canvas.height/2 + 50);
+            }
+        }
+
+        // Controles
+        function handleAction() {
+            if (gameOver) {
+                location.reload();
+            } else {
+                player.jump();
+            }
+        }
+
+        window.addEventListener('mousedown', handleAction);
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); handleAction(); }, {passive: false});
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleAction(); });
+
+        gameLoop();
+    </script>
+</body>
+</html>
